@@ -85,6 +85,10 @@ export default function Dashboard() {
   };
 
   const formatDateToIso = (value: string) => {
+    if (!value) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return value;
+    }
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '';
     const year = date.getFullYear();
@@ -168,11 +172,13 @@ export default function Dashboard() {
     const map: Record<string, { key: string; label: string; reports: MaintenanceReport[] }> = {};
 
     filteredReports.forEach(report => {
-      const date = new Date(report.date);
-      if (Number.isNaN(date.getTime())) return;
+      if (!report.date) return;
+      const parts = report.date.split('-');
+      if (parts.length < 3) return;
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1; // 0-indexed
+      if (isNaN(year) || isNaN(month) || month < 0 || month > 11) return;
 
-      const month = date.getMonth();
-      const year = date.getFullYear();
       const key = `${year}-${String(month + 1).padStart(2, '0')}`;
       const label = `${monthNames[month]} ${year}`;
 

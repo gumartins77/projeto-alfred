@@ -175,7 +175,13 @@ function createReportHtml(report: MaintenanceReport, parts: { parts1: Maintenanc
 
       <!-- RODAPÉ -->
       <div style="margin-top: 30px; border-top: 2px solid #000; padding-top: 15px; font-size: 10px; text-align: right; color: #666;">
-        <p style="margin: 5px 0;">Data de Impressão: ${formatDate(new Date().toISOString().split('T')[0])}</p>
+        <p style="margin: 5px 0;">Data de Impressão: ${formatDate((() => {
+          const d = new Date();
+          const year = d.getFullYear();
+          const month = String(d.getMonth() + 1).padStart(2, '0');
+          const day = String(d.getDate()).padStart(2, '0');
+          return `${year}-${month}-${day}`;
+        })())}</p>
         <p style="margin: 5px 0;">Relatório Nº: ${report.report_number || 'N/A'}</p>
       </div>
     </div>

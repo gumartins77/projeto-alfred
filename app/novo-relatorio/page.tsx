@@ -23,7 +23,13 @@ export default function NovoRelatorio() {
   const [formData, setFormData] = useState<MaintenanceReport>({
     user_id: '',
     machine_number: '',
-    date: new Date().toISOString().split('T')[0],
+    date: (() => {
+      const d = new Date();
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    })(),
     start_time: '',
     end_time: '',
     location: '',
