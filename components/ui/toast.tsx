@@ -50,8 +50,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex flex-col items-center gap-2 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-end sm:pr-6"
+        className="pointer-events-none fixed inset-x-0 top-[calc(4.75rem+env(safe-area-inset-top))] z-[100] flex flex-col items-center gap-2 px-4 sm:items-end sm:pr-6"
       >
+        {/* No topo, logo abaixo do header: nunca cobre a barra de salvar do formulário. */}
         {toasts.map((t) => {
           const Icon = ICONS[t.kind];
           return (
