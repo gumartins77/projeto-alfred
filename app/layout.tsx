@@ -1,49 +1,55 @@
-import type { Metadata } from "next";
-import PwaRegister from '@/components/PwaRegister';
-import "./globals.css";
+import type { Metadata, Viewport } from 'next';
+import { Source_Sans_3 } from 'next/font/google';
+import { AuthProvider } from '@/lib/auth';
+import { ToastProvider } from '@/components/ui/toast';
+import { PwaProvider } from '@/components/pwa/pwa-provider';
+import './globals.css';
+
+// Source Sans 3: alternativa open source da Adobe à Myriad Pro (fonte da marca Mundial).
+const sourceSans = Source_Sans_3({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
+  variable: '--font-source-sans',
+});
 
 export const metadata: Metadata = {
-  title: "Gerenciador de Relatórios",
-  description: "Plataforma de gerenciamento de relatórios de manutenção",
-  manifest: "/manifest.json",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "Gerenciador de Relatórios",
-  },
+  title: { default: 'Relatórios · Mundial', template: '%s · Relatórios Mundial' },
+  description: 'Crie, consulte e exporte boletins de manutenção de máquinas — inclusive em campo.',
+  applicationName: 'Relatórios',
+  manifest: '/manifest.webmanifest',
+  robots: { index: false, follow: false },
+  formatDetection: { telephone: false },
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'Relatórios' },
   icons: {
-    icon: "/icon-512.png",
-    apple: "/icon-192.png",
+    icon: [
+      { url: '/favicon-32.png', sizes: '32x32', type: 'image/png' },
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#ffffff',
+  colorScheme: 'light',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#3b82f6" />
-        <meta name="application-name" content="Relatórios" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Relatórios" />
-        <link rel="manifest" href="/manifest.json" />
-        <link rel="icon" href="/icon-192-maskable.png" sizes="192x192" />
-        <link rel="icon" href="/icon-512-maskable.png" sizes="512x512" />
-        <link rel="apple-touch-icon" href="/icon-512-maskable.png" sizes="512x512" />
-        <link rel="mask-icon" href="/icon-512-maskable.png" color="#3b82f6" />
-      </head>
-      <body>
-        <div className="flex flex-col min-h-screen bg-gray-50">
-          {children}
-          <PwaRegister />
-        </div>
+    <html lang="pt-BR" className={sourceSans.variable}>
+      <body className="flex min-h-dvh flex-col">
+        <a href="#conteudo" className="sr-only z-[200] rounded-lg bg-white px-4 py-2 font-semibold text-brand focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+          Pular para o conteúdo
+        </a>
+        <ToastProvider>
+          <AuthProvider>
+            <PwaProvider>{children}</PwaProvider>
+          </AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );
