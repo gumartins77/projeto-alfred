@@ -1,285 +1,266 @@
+/**
+ * Geração de PDF vetorial (texto real, selecionável e pesquisável).
+ * Este módulo é pesado (jsPDF) e deve ser carregado sob demanda:
+ *   const { downloadReportPdf } = await import('@/lib/pdf');
+ *
+ * Como o conteúdo é desenhado como texto (e não como HTML/innerHTML),
+ * não há risco de XSS a partir dos dados do relatório.
+ */
 import { jsPDF } from 'jspdf';
-import html2canvas from 'html2canvas';
-import { MaintenanceReport, MaintenanceReportPart } from './types';
-import { formatDate } from './utils';
+import { autoTable, type UserOptions } from 'jspdf-autotable';
+import type { MaintenanceReportPart, ReportWithParts } from './types';
+import { formatDate, formatNumber, formatTime, slugify, todayIso } from './utils';
 
-const A4_WIDTH = 210;
-const A4_HEIGHT = 297;
+// Identidade visual Mundial
+const RED: [number, number, number] = [211, 0, 28];
+const INK: [number, number, number] = [27, 23, 27];
+const MUTED: [number, number, number] = [95, 103, 104];
+const LINE: [number, number, number] = [231, 228, 231];
+const SOFT: [number, number, number] = [247, 246, 247];
 
-function createReportHtml(report: MaintenanceReport, parts: { parts1: MaintenanceReportPart[]; parts2: MaintenanceReportPart[] }) {
-  return `
-    <div style="width: 100%; font-family: Arial, sans-serif; color: #333;">
-      <div style="border-bottom: 3px solid #000; padding-bottom: 15px; margin-bottom: 20px;">
-        <h1 style="margin: 0; text-align: center; font-size: 22px; font-weight: bold;">BOLETIM DE MANUTENÇÃO</h1>
-        <div style="text-align: center; margin-top: 8px; font-size: 11px;">
-          <p style="margin: 3px 0;">Formulário de Manutenção de Máquinas</p>
-        </div>
-      </div>
+const MARGIN = 14;
+const PAGE_W = 210;
+const PAGE_H = 297;
+const CONTENT_W = PAGE_W - MARGIN * 2;
 
-      <!-- SEÇÃO 1: DADOS DO CLIENTE -->
-      <div style="margin-bottom: 20px;">
-        <h2 style="font-size: 13px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #3b82f6; padding-bottom: 5px;">1. DADOS DO CLIENTE</h2>
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Cliente:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.client_name || '-'}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Contato:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.client_contact || '-'}</td>
-          </tr>
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Telefone:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.client_phone || '-'}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Endereço:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.client_address || '-'}</td>
-          </tr>
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Cidade:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.client_city || '-'}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Estado:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.client_state || '-'}</td>
-          </tr>
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Nº Relatório:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.report_number || '-'}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Tipo:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.report_type === 'chamado' ? 'Chamado' : 'Rotina'}</td>
-          </tr>
-        </table>
-      </div>
+type Doc = jsPDF & { lastAutoTable?: { finalY: number } };
 
-      <!-- SEÇÃO 2: DADOS DO SERVIÇO -->
-      <div style="margin-bottom: 20px;">
-        <h2 style="font-size: 13px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #3b82f6; padding-bottom: 5px;">2. DADOS DO SERVIÇO</h2>
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Data:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${formatDate(report.date)}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Cidade:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.client_city || '-'}</td>
-          </tr>
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Início:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.start_time || '-'}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Término:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.end_time || '-'}</td>
-          </tr>
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Produto:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.produto || '-'}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Ordem Produção:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.ordem_producao || '-'}</td>
-          </tr>
-          <tr>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Ordem Venda:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.ordem_venda || '-'}</td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;"><strong>Lote:</strong></td>
-            <td style="width: 25%; padding: 8px; border: 1px solid #ddd;">${report.lote || '-'}</td>
-          </tr>
-          <tr>
-            <td colspan="4" style="padding: 8px; border: 1px solid #ddd;">
-              <strong>Serviço Realizado:</strong><br>
-              <span style="font-size: 10px;">${report.observations ? report.observations.replace(/\n/g, '<br>') : '-'}</span>
-            </td>
-          </tr>
-        </table>
-      </div>
-
-      <!-- SEÇÃO 3: ITENS DE MANUTENÇÃO -->
-      <div style="margin-bottom: 20px;">
-        <h2 style="font-size: 13px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #3b82f6; padding-bottom: 5px;">3. ITENS DE MANUTENÇÃO</h2>
-        ${report.line_items.length > 0 ? `
-          <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
-            <thead>
-              <tr style="background-color: #e8f0ff;">
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Tipo Máquina</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Nº Máquina</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Nº Patrimônio</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Produto/Qtd</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Material</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Onde Aplicado</strong></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${report.line_items.map(item => `
-                <tr>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${item.tipo_maquina || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${item.numero_maquina || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${item.numero_patrimonio || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${item.produto_quantidade_aplicada || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${item.material_acabamento || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${item.material_onde_aplicado || '-'}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        ` : `<p style="font-size: 11px; color: #666;">Nenhum item registrado</p>`}
-      </div>
-
-      <!-- SEÇÃO 4: PEÇAS A SEREM SUBSTITUÍDAS -->
-      <div style="margin-bottom: 20px;">
-        <h2 style="font-size: 13px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #3b82f6; padding-bottom: 5px;">4. PEÇAS A SEREM SUBSTITUÍDAS</h2>
-        ${parts.parts1 && parts.parts1.length > 0 ? `
-          <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
-            <thead>
-              <tr style="background-color: #fff3cd;">
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Nº Máquina</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Fig.</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Item</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Quantidade</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Descrição</strong></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${parts.parts1.map(part => `
-                <tr>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.machine_number || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.fig || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.item || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd; text-align: center;">${part.quantity || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.description || '-'}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        ` : `<p style="font-size: 11px; color: #666;">Nenhuma peça a substituir</p>`}
-      </div>
-
-      <!-- SEÇÃO 5: PEÇAS SUBSTITUÍDAS -->
-      <div style="margin-bottom: 20px;">
-        <h2 style="font-size: 13px; font-weight: bold; margin-bottom: 10px; border-bottom: 2px solid #3b82f6; padding-bottom: 5px;">5. PEÇAS SUBSTITUÍDAS</h2>
-        ${parts.parts2 && parts.parts2.length > 0 ? `
-          <table style="width: 100%; border-collapse: collapse; font-size: 10px;">
-            <thead>
-              <tr style="background-color: #d4edda;">
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Nº Máquina</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Fig.</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Item</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Quantidade</strong></th>
-                <th style="padding: 6px; border: 1px solid #ddd; text-align: left;"><strong>Descrição</strong></th>
-              </tr>
-            </thead>
-            <tbody>
-              ${parts.parts2.map(part => `
-                <tr>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.machine_number || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.fig || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.item || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd; text-align: center;">${part.quantity || '-'}</td>
-                  <td style="padding: 6px; border: 1px solid #ddd;">${part.description || '-'}</td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        ` : `<p style="font-size: 11px; color: #666;">Nenhuma peça substituída</p>`}
-      </div>
-
-      <!-- RODAPÉ -->
-      <div style="margin-top: 30px; border-top: 2px solid #000; padding-top: 15px; font-size: 10px; text-align: right; color: #666;">
-        <p style="margin: 5px 0;">Data de Impressão: ${formatDate((() => {
-          const d = new Date();
-          const year = d.getFullYear();
-          const month = String(d.getMonth() + 1).padStart(2, '0');
-          const day = String(d.getDate()).padStart(2, '0');
-          return `${year}-${month}-${day}`;
-        })())}</p>
-        <p style="margin: 5px 0;">Relatório Nº: ${report.report_number || 'N/A'}</p>
-      </div>
-    </div>
-  `;
+let logoCache: Promise<string | null> | null = null;
+function loadLogo(): Promise<string | null> {
+  logoCache ??= fetch('/logo.png')
+    .then((r) => (r.ok ? r.blob() : null))
+    .then(
+      (blob) =>
+        blob &&
+        new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        }),
+    )
+    .catch(() => null);
+  return logoCache;
 }
 
-async function renderReportCanvas(report: MaintenanceReport, parts: { parts1: MaintenanceReportPart[]; parts2: MaintenanceReportPart[] }) {
-  const container = document.createElement('div');
-  container.style.position = 'absolute';
-  container.style.left = '-9999px';
-  container.style.width = '210mm';
-  container.style.backgroundColor = 'white';
-  container.style.padding = '20px';
-  container.style.fontFamily = 'Arial, sans-serif';
-  container.innerHTML = createReportHtml(report, parts);
-  document.body.appendChild(container);
+const v = (value?: string | number | null) => (value === null || value === undefined || value === '' ? '—' : String(value));
 
-  try {
-    const canvas = await html2canvas(container, {
-      scale: 2,
-      useCORS: true,
-      logging: false,
-      backgroundColor: '#ffffff',
+function lastY(doc: Doc, fallback: number) {
+  return doc.lastAutoTable?.finalY ?? fallback;
+}
+
+function ensureSpace(doc: Doc, y: number, needed: number) {
+  if (y + needed > PAGE_H - 20) {
+    doc.addPage();
+    return 20;
+  }
+  return y;
+}
+
+function sectionTitle(doc: Doc, y: number, number: number, title: string) {
+  y = ensureSpace(doc, y, 18);
+  doc.setFillColor(...RED);
+  doc.rect(MARGIN, y, 1.4, 5.2, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(...INK);
+  doc.text(`${number}. ${title.toUpperCase()}`, MARGIN + 4, y + 4.1);
+  return y + 8;
+}
+
+const baseTable: Partial<UserOptions> = {
+  margin: { left: MARGIN, right: MARGIN, top: 20, bottom: 18 },
+  theme: 'grid',
+  styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2.2, textColor: INK, lineColor: LINE, lineWidth: 0.2, overflow: 'linebreak' },
+  headStyles: { fillColor: SOFT, textColor: INK, fontStyle: 'bold', lineColor: LINE },
+  alternateRowStyles: { fillColor: [252, 251, 252] },
+};
+
+function keyValueTable(doc: Doc, y: number, rows: [string, string, string, string][]) {
+  autoTable(doc, {
+    ...baseTable,
+    startY: y,
+    body: rows,
+    columnStyles: {
+      0: { fontStyle: 'bold', textColor: MUTED, cellWidth: 36, fillColor: SOFT },
+      1: { cellWidth: CONTENT_W / 2 - 36 },
+      2: { fontStyle: 'bold', textColor: MUTED, cellWidth: 36, fillColor: SOFT },
+    },
+    alternateRowStyles: {},
+  });
+  return lastY(doc, y) + 7;
+}
+
+function emptyNote(doc: Doc, y: number, text: string) {
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...MUTED);
+  doc.text(text, MARGIN + 1, y + 3);
+  return y + 10;
+}
+
+function partsTable(doc: Doc, y: number, parts: MaintenanceReportPart[], empty: string) {
+  if (parts.length === 0) return emptyNote(doc, y, empty);
+  autoTable(doc, {
+    ...baseTable,
+    startY: y,
+    head: [['Nº Máquina', 'Fig.', 'Item', 'Qtd.', 'Descrição']],
+    body: parts.map((p) => [v(p.machine_number), v(p.fig), v(p.item), v(formatNumber(p.quantity)), v(p.description)]),
+    columnStyles: { 0: { cellWidth: 30 }, 1: { cellWidth: 18 }, 2: { cellWidth: 18 }, 3: { cellWidth: 14, halign: 'center' } },
+  });
+  return lastY(doc, y) + 7;
+}
+
+function drawHeader(doc: Doc, logo: string | null, title: string, subtitle: string) {
+  doc.setFillColor(...RED);
+  doc.rect(0, 0, PAGE_W, 2.5, 'F');
+  if (logo) doc.addImage(logo, 'PNG', MARGIN - 2, 6, 16, 16);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(...INK);
+  doc.text(title, MARGIN + 17, 13.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(...MUTED);
+  doc.text(subtitle, MARGIN + 17, 19);
+  doc.setDrawColor(...LINE);
+  doc.setLineWidth(0.3);
+  doc.line(MARGIN, 26, PAGE_W - MARGIN, 26);
+}
+
+function drawReport(doc: Doc, { report, parts }: ReportWithParts, logo: string | null) {
+  drawHeader(doc, logo, 'BOLETIM DE MANUTENÇÃO', 'Mundial S.A. · Formulário de manutenção de máquinas');
+
+  // Selo com número e tipo
+  const badge = `Nº ${v(report.report_number)}`;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  const badgeW = doc.getTextWidth(badge) + 8;
+  doc.setFillColor(...RED);
+  doc.roundedRect(PAGE_W - MARGIN - badgeW, 8, badgeW, 7.5, 1.5, 1.5, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.text(badge, PAGE_W - MARGIN - badgeW / 2, 13, { align: 'center' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...MUTED);
+  doc.text(`${report.report_type === 'chamado' ? 'Chamado' : 'Rotina'} · ${formatDate(report.date)}`, PAGE_W - MARGIN, 20, { align: 'right' });
+
+  let y = 33;
+  y = sectionTitle(doc, y, 1, 'Dados do cliente');
+  y = keyValueTable(doc, y, [
+    ['Cliente', v(report.client_name), 'Contato', v(report.client_contact)],
+    ['Telefone', v(report.client_phone), 'Endereço', v(report.client_address)],
+    ['Cidade', v(report.client_city), 'Estado', v(report.client_state)],
+  ]);
+
+  y = sectionTitle(doc, y, 2, 'Dados do serviço');
+  y = keyValueTable(doc, y, [
+    ['Data', formatDate(report.date) || '—', 'Responsável', v(report.responsible)],
+    ['Início', v(formatTime(report.start_time)), 'Término', v(formatTime(report.end_time))],
+    ['Produto', v(report.produto), 'Ordem de produção', v(report.ordem_producao)],
+    ['Ordem de venda', v(report.ordem_venda), 'Lote', v(report.lote)],
+  ]);
+  if (report.observations?.trim()) {
+    autoTable(doc, {
+      ...baseTable,
+      startY: y - 5,
+      head: [['Serviço realizado']],
+      body: [[report.observations.trim()]],
     });
+    y = lastY(doc, y) + 7;
+  }
 
-    return canvas;
-  } finally {
-    document.body.removeChild(container);
+  y = sectionTitle(doc, y, 3, 'Itens de manutenção');
+  if (report.line_items.length === 0) {
+    y = emptyNote(doc, y, 'Nenhum item registrado.');
+  } else {
+    autoTable(doc, {
+      ...baseTable,
+      startY: y,
+      head: [['Tipo máquina', 'Nº máquina', 'Nº patrimônio', 'Produto / qtd.', 'Material / acab.', 'Onde aplicado']],
+      body: report.line_items.map((i) => [
+        v(i.tipo_maquina), v(i.numero_maquina), v(i.numero_patrimonio),
+        v(i.produto_quantidade_aplicada), v(i.material_acabamento), v(i.material_onde_aplicado),
+      ]),
+    });
+    y = lastY(doc, y) + 7;
+  }
+
+  y = sectionTitle(doc, y, 4, 'Peças a serem substituídas');
+  y = partsTable(doc, y, parts.parts1, 'Nenhuma peça a substituir.');
+  y = sectionTitle(doc, y, 5, 'Peças substituídas');
+  y = partsTable(doc, y, parts.parts2, 'Nenhuma peça substituída.');
+
+  // Campos de assinatura
+  y = ensureSpace(doc, y + 6, 26);
+  const colW = (CONTENT_W - 12) / 3;
+  ['Visto técnico', 'Visto cliente', 'Visto responsável'].forEach((label, i) => {
+    const x = MARGIN + i * (colW + 6);
+    doc.setDrawColor(...MUTED);
+    doc.setLineWidth(0.25);
+    doc.line(x, y + 12, x + colW, y + 12);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    doc.text(label, x + colW / 2, y + 16.5, { align: 'center' });
+  });
+}
+
+function drawFooters(doc: Doc, rightLabel: (page: number) => string) {
+  const total = doc.getNumberOfPages();
+  const printed = `Emitido em ${formatDate(todayIso())}`;
+  for (let page = 1; page <= total; page += 1) {
+    doc.setPage(page);
+    doc.setDrawColor(...LINE);
+    doc.setLineWidth(0.3);
+    doc.line(MARGIN, PAGE_H - 12, PAGE_W - MARGIN, PAGE_H - 12);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...MUTED);
+    doc.text(printed, MARGIN, PAGE_H - 7.5);
+    doc.text(`${rightLabel(page)} · Página ${page} de ${total}`, PAGE_W - MARGIN, PAGE_H - 7.5, { align: 'right' });
   }
 }
 
-function appendCanvasToPdf(pdf: jsPDF, canvas: HTMLCanvasElement) {
-  const imgData = canvas.toDataURL('image/png');
-  const imgWidth = A4_WIDTH;
-  const imgHeight = (canvas.height * imgWidth) / canvas.width;
-  let heightLeft = imgHeight;
-  let position = 0;
-
-  while (heightLeft > 0) {
-    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-    heightLeft -= A4_HEIGHT;
-    position = heightLeft - imgHeight;
-    if (heightLeft > 0) {
-      pdf.addPage();
-    }
-  }
+function newDoc(title: string): Doc {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true }) as Doc;
+  doc.setProperties({ title, subject: 'Boletim de manutenção', creator: 'Relatórios · Mundial', author: 'Mundial S.A.' });
+  return doc;
 }
 
-function normalizeFileName(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[ -]/g, (char) => char)
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .toLowerCase();
+export async function downloadReportPdf(data: ReportWithParts) {
+  const logo = await loadLogo();
+  const number = data.report.report_number || formatDate(data.report.date);
+  const doc = newDoc(`Relatório ${number}`);
+  drawReport(doc, data, logo);
+  drawFooters(doc, () => `Relatório Nº ${number}`);
+  doc.save(`relatorio_${slugify(number) || 'sem_numero'}.pdf`);
 }
 
-export async function generatePDF(report: MaintenanceReport, parts: { parts1: MaintenanceReportPart[]; parts2: MaintenanceReportPart[] }) {
-  const pdf = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
+export async function downloadMonthlyPdf(items: ReportWithParts[], label: string) {
+  if (items.length === 0) return;
+  const logo = await loadLogo();
+  const doc = newDoc(`Relatórios — ${label}`);
+
+  // Capa com índice
+  drawHeader(doc, logo, `RELATÓRIO MENSAL — ${label.toUpperCase()}`, `${items.length} boletim(ns) de manutenção`);
+  const chamados = items.filter((i) => i.report.report_type === 'chamado').length;
+  autoTable(doc, {
+    ...baseTable,
+    startY: 33,
+    head: [['Nº', 'Data', 'Tipo', 'Cliente', 'Cidade']],
+    body: items.map(({ report }) => [
+      v(report.report_number), formatDate(report.date), report.report_type === 'chamado' ? 'Chamado' : 'Rotina',
+      v(report.client_name), v(report.client_city),
+    ]),
+    foot: [[`Total: ${items.length}`, '', `Rotina: ${items.length - chamados} · Chamado: ${chamados}`, '', '']],
+    footStyles: { fillColor: SOFT, textColor: INK, fontStyle: 'bold' },
   });
 
-  const canvas = await renderReportCanvas(report, parts);
-  appendCanvasToPdf(pdf, canvas);
-
-  const fileName = `relatorio_${normalizeFileName(report.report_number || report.date)}.pdf`;
-  pdf.save(fileName);
-}
-
-export async function generateMonthlyPDF(
-  reports: MaintenanceReport[],
-  partsByReport: Record<string, { parts1: MaintenanceReportPart[]; parts2: MaintenanceReportPart[] }>,
-  monthLabel: string
-) {
-  if (reports.length === 0) {
-    return;
+  for (const item of items) {
+    doc.addPage();
+    drawReport(doc, item, logo);
   }
-
-  const pdf = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-  });
-
-  for (let index = 0; index < reports.length; index += 1) {
-    const report = reports[index];
-    const reportParts = partsByReport[report.id || ''] || { parts1: [], parts2: [] };
-    const canvas = await renderReportCanvas(report, reportParts);
-    appendCanvasToPdf(pdf, canvas);
-
-    if (index < reports.length - 1) {
-      pdf.addPage();
-    }
-  }
-
-  const fileName = `relatorios_${normalizeFileName(monthLabel)}.pdf`;
-  pdf.save(fileName);
+  drawFooters(doc, () => `Relatório mensal · ${label}`);
+  doc.save(`relatorios_${slugify(label)}.pdf`);
 }

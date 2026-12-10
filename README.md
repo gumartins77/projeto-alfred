@@ -1,202 +1,73 @@
-# Gerenciador de Relatórios de Manutenção
+# Relatórios de Manutenção · Mundial (v2)
 
-Plataforma completa de gerenciamento de relatórios de manutenção de máquinas com autenticação Supabase, PWA support e geração de PDF.
+PWA para criar, consultar e exportar boletins de manutenção de máquinas — pensado para uso em campo, no celular.
 
-## 🚀 Funcionalidades
+**Stack:** Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Supabase (Auth + Postgres com RLS) · jsPDF/AutoTable · Netlify
 
-- ✅ **Autenticação Supabase** - Login e registro seguro
-- ✅ **Dashboard** - Visualizar todos os relatórios com filtros por data
-- ✅ **Criar Relatórios** - Formulário intuitivo e responsivo
-- ✅ **Editar Relatórios** - Modificar relatórios existentes
-- ✅ **Gerar PDF** - Exportar relatórios em formato PDF profissional
-- ✅ **PWA** - Instalável como app no celular
-- ✅ **Mobile-First** - 100% responsivo para dispositivos móveis
-- ✅ **Linhas Dinâmicas** - Adicionar quantas linhas de manutenção precisar
-
-## 📋 Pré-requisitos
-
-- Node.js 18+ instalado
-- Conta Supabase (https://supabase.com)
-- npm ou yarn
-
-## 🔧 Instalação
-
-### 1. Clonar o repositório e instalar dependências
+## Rodando localmente
 
 ```bash
-cd projeto-alfred
+cp .env.local.example .env.local   # preencha URL e anon key do Supabase
 npm install
+npm run dev        # http://localhost:3000
 ```
 
-### 2. Configurar variáveis de ambiente
+| Script | O que faz |
+| --- | --- |
+| `npm run dev` | servidor de desenvolvimento |
+| `npm run build` / `npm start` | build e servidor de produção (o service worker só é registrado em produção) |
+| `npm run lint` / `npm run typecheck` | ESLint 9 e TypeScript |
+| `npm run icons` | regenera os ícones do PWA a partir de `public/logo.png` |
 
-Copie o arquivo `.env.local.example` para `.env.local`:
+## Banco de dados
 
-```bash
-cp .env.local.example .env.local
-```
+Rode as migrations de `migrations/` em ordem no SQL Editor do Supabase. A **004** (v2) é idempotente e adiciona:
+índice composto para a listagem, número de relatório único por usuário, limites de tamanho, proteção de `user_id`/`created_at`
+contra alteração e políticas RLS otimizadas.
 
-Edite o arquivo `.env.local` e preencha com suas credenciais Supabase:
+No painel do Supabase, em **Authentication → URL Configuration**, adicione `https://SEU-DOMINIO/redefinir-senha`
+às *Redirect URLs* (usado pelo "Esqueci minha senha").
 
-```
-NEXT_PUBLIC_SUPABASE_URL=sua_url_supabase
-NEXT_PUBLIC_SUPABASE_ANON_KEY=sua_chave_anon
-DATABASE_URL=sua_database_url (opcional)
-```
-
-### 3. Criar o banco de dados
-
-No Supabase, vá para a seção "SQL Editor" e execute o arquivo de migration:
-
-1. Abra `migrations/001_create_maintenance_reports_table.sql`
-2. Copie todo o conteúdo
-3. No Supabase SQL Editor, crie uma nova query
-4. Cole o conteúdo e execute
-
-Ou você pode usar a CLI do Supabase:
-
-```bash
-supabase db push
-```
-
-### 4. Executar a aplicação
-
-```bash
-npm run dev
-```
-
-Acesse `http://localhost:3000` no navegador.
-
-## 📱 Como Usar
-
-### Login/Registro
-1. Acesse a página inicial
-2. Crie uma conta com seu email e senha, ou faça login
-
-### Dashboard
-- Veja todos os seus relatórios
-- Filtro por data
-- Pesquise por máquina, local ou responsável
-- Clique em um relatório para visualizar detalhes
-
-### Criar Novo Relatório
-1. Clique em "Novo Relatório" no dashboard
-2. Preencha o cabeçalho (máquina, data, local, responsável)
-3. Adicione observações (opcional)
-4. Adicione linhas de manutenção com:
-   - Componente (ex: Motor, Correia, etc)
-   - Condição (Bom, Regular, Ruim)
-   - Ação Recomendada
-5. Clique em "Salvar Relatório"
-
-### Editar Relatório
-1. Abra o relatório desejado
-2. Clique em "Editar"
-3. Faça as alterações necessárias
-4. Clique em "Salvar Alterações"
-
-### Gerar PDF
-1. Abra o relatório
-2. Clique em "Gerar PDF"
-3. O PDF será baixado automaticamente
-
-### Instalar como PWA (Celular)
-1. Abra a aplicação no navegador do celular
-2. Toque no menu (⋮ ou compartilhar)
-3. Selecione "Instalar app" ou "Adicionar à tela inicial"
-4. O app aparecerá na sua biblioteca de apps
-
-## 🗄️ Estrutura do Projeto
+## Estrutura
 
 ```
-projeto-alfred/
-├── app/
-│   ├── layout.tsx           # Layout raiz
-│   ├── page.tsx             # Página inicial
-│   ├── globals.css          # Estilos globais
-│   ├── dashboard/
-│   │   └── page.tsx         # Dashboard
-│   ├── novo-relatorio/
-│   │   └── page.tsx         # Criar relatório
-│   └── relatorio/
-│       └── [id]/
-│           └── page.tsx     # Visualizar/Editar relatório
-├── components/
-│   ├── Login.tsx            # Componente de login
-│   └── Header.tsx           # Cabeçalho/navbar
-├── lib/
-│   ├── supabase.ts          # Cliente Supabase
-│   ├── types.ts             # Tipos TypeScript
-│   ├── utils.ts             # Funções utilitárias
-│   └── pdf.ts               # Geração de PDF
-├── public/
-│   └── manifest.json        # Manifest PWA
-├── migrations/
-│   └── 001_create_maintenance_reports_table.sql
-├── package.json
-├── tailwind.config.ts
-├── tsconfig.json
-└── .env.local.example
+app/
+  (app)/             rotas autenticadas (layout único com guarda de login + header)
+    dashboard/       lista, indicadores, filtros, PDF mensal
+    novo-relatorio/  criação (com rascunho automático no dispositivo)
+    relatorio/[id]/  visualização, edição, PDF, impressão e exclusão
+  redefinir-senha/   troca de senha via link de e-mail
+components/
+  ui/                botão, campos, card, toast, diálogo de confirmação
+  report/            formulário compartilhado (criar/editar), editores e visualização
+  pwa/               service worker, atualização, instalação, status offline
+lib/
+  reports.ts         acesso a dados (whitelist de campos, numeração, peças)
+  pdf.ts             PDF vetorial (carregado sob demanda)
+  auth.tsx           contexto de autenticação
+public/sw.js         service worker (network-first p/ páginas, cache p/ assets, nunca cacheia o Supabase)
 ```
 
-## 🎨 Customização
+## O que mudou na v2
 
-### Cores
-Edite `tailwind.config.ts` para mudar as cores da aplicação:
+**Segurança**
+- Corrigido XSS na geração de PDF (dados do usuário eram injetados via `innerHTML`).
+- Gravação com whitelist de campos (antes o objeto inteiro, incluindo `id`/`user_id`, era enviado no update).
+- Headers de segurança: CSP, `X-Frame-Options`, HSTS, `Referrer-Policy`, `Permissions-Policy`; `X-Powered-By` removido.
+- Next.js 14.2.3 → 16 (a versão antiga tinha CVEs conhecidos, incl. bypass de middleware). `npm audit`: 0 vulnerabilidades.
+- Auth com PKCE, recuperação de senha, mensagens que não revelam se um e-mail existe.
 
-```typescript
-theme: {
-  extend: {
-    colors: {
-      primary: '#f3f4f6',
-      secondary: '#e5e7eb',
-      accent: '#3b82f6',
-    },
-  },
-},
-```
+**Dados / confiabilidade**
+- Ao editar, as peças antigas eram apagadas *antes* de inserir as novas — se a inserção falhasse, eram perdidas. Agora insere primeiro e só depois remove.
+- Erros não são mais engolidos silenciosamente; criação é desfeita se as peças falharem.
+- Numeração baseada no maior número existente (não na contagem) + retry em conflito; não duplica após exclusões nem em criação simultânea.
+- Listagem busca só as colunas necessárias; PDF mensal usa 2 consultas no total.
 
-### Ícone PWA
-Coloque suas imagens em `public/`:
-- `icon-192.png` (192x192)
-- `icon-512.png` (512x512)
-- `icon.png`
+**Performance**
+- jsPDF carregado sob demanda (fora do bundle inicial); html2canvas removido. PDFs ~90% menores, com texto selecionável.
+- Busca com `useDeferredValue`, sem acentos; consultas em paralelo.
 
-Edite `public/manifest.json` conforme necessário.
-
-## 🚀 Deploy
-
-### Vercel (Recomendado)
-1. Faça push do código para GitHub
-2. Vá em https://vercel.com
-3. Clique em "New Project" e selecione seu repositório
-4. Adicione as variáveis de ambiente (NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY)
-5. Clique em "Deploy"
-
-### Outras plataformas
-Também funciona em:
-- Netlify
-- GitHub Pages
-- Servidor próprio (Node.js)
-
-## 🔒 Segurança
-
-- Autenticação via Supabase (segura e confiável)
-- Row Level Security (RLS) habilitado no banco
-- Cada usuário vê apenas seus próprios relatórios
-- Variáveis de ambiente não expostas
-
-## 📝 Licença
-
-MIT
-
-## 🤝 Suporte
-
-Para dúvidas ou problemas, consulte a documentação:
-- [Supabase](https://supabase.com/docs)
-- [Next.js](https://nextjs.org/docs)
-- [Tailwind CSS](https://tailwindcss.com/docs)
-
----
-
-**Desenvolvido com ❤️ para gerenciamento eficiente de manutenção**
+**UX / PWA**
+- Identidade visual Mundial (vermelho #D3001C, Source Sans 3 — equivalente aberto da Myriad Pro).
+- Ícones corrigidos (os antigos `icon-192/512.png` estavam vazios), manifest com atalhos, página offline, aviso de "nova versão", instruções de instalação para iPhone, banner offline.
+- Indicadores no dashboard, filtros por período/tipo, excluir e imprimir relatório, duplicar itens/peças, máscara de telefone, validação, aviso de alterações não salvas, rascunho automático, toasts no lugar de `alert()`, zoom liberado (acessibilidade).
