@@ -45,6 +45,10 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ['lucide-react'],
   },
+  async redirects() {
+    // Instalações antigas ainda referenciam o manifest da v1.
+    return [{ source: '/manifest.json', destination: '/manifest.webmanifest', permanent: true }];
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

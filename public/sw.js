@@ -6,14 +6,24 @@
  *  - Qualquer requisição de outra origem (ex.: API do Supabase) NÃO é interceptada,
  *    para nunca servir dados de usuário a partir do cache.
  */
-const VERSION = 'v2.0.0';
+const VERSION = 'v2.0.1';
 const STATIC_CACHE = `static-${VERSION}`;
 const PAGES_CACHE = `pages-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
 const PRECACHE = [OFFLINE_URL, '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.png'];
 
+// Cache do service worker da v1, que guardava o HTML de "/" para sempre.
+const LEGACY_CACHE = 'relatorios-cache-v1';
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.addAll(PRECACHE)));
+  event.waitUntil(
+    (async () => {
+      await (await caches.open(STATIC_CACHE)).addAll(PRECACHE);
+      // Vindo da v1: o HTML antigo em cache aponta para arquivos que não existem mais,
+      // então assumimos o controle imediatamente em vez de esperar o app ser fechado.
+      if (await caches.has(LEGACY_CACHE)) await self.skipWaiting();
+    })()
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -21,9 +31,15 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const keep = new Set([STATIC_CACHE, PAGES_CACHE]);
       const keys = await caches.keys();
+      const fromLegacy = keys.includes(LEGACY_CACHE);
       await Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k)));
       if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
       await self.clients.claim();
+      // Recarrega janelas que ainda exibem o HTML quebrado da v1.
+      if (fromLegacy) {
+        const windows = await self.clients.matchAll({ type: 'window' });
+        await Promise.all(windows.map((client) => client.navigate(client.url).catch(() => {})));
+      }
     })()
   );
 });
