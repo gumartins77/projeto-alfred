@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Download, Pencil, Trash2, Printer } from 'lucide-react';
 import { deleteReport, getReportWithParts, updateReport } from '@/lib/reports';
-import type { MaintenanceReport, ReportParts, ReportWithParts } from '@/lib/types';
+import { useAuth } from '@/lib/auth';
+import { cacheKeys, readCache, removeCache, writeCache } from '@/lib/cache';
+import type { MaintenanceReport, ReportParts, ReportSummary, ReportWithParts } from '@/lib/types';
 import { errorMessage, formatDate } from '@/lib/utils';
 import { ReportForm } from '@/components/report/report-form';
 import { ReportView } from '@/components/report/report-view';
@@ -20,8 +22,11 @@ export default function RelatorioPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
-  const [data, setData] = useState<ReportWithParts | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
+  const { user } = useAuth();
+  const userId = user?.id ?? '';
+  const cacheKey = cacheKeys.report(userId, id);
+  const [data, setData] = useState<ReportWithParts | null>(() => (userId ? readCache<ReportWithParts>(cacheKey) : null));
+  const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>(() => (data ? 'ready' : 'loading'));
   const [editing, setEditing] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -39,20 +44,26 @@ export default function RelatorioPage() {
         if (!active) return;
         setData(result);
         setStatus(result ? 'ready' : 'not-found');
+        if (!userId) return;
+        if (result) writeCache(cacheKey, result);
+        else removeCache(cacheKey);
       })
       .catch((err) => {
         console.error(err);
-        if (active) setStatus('error');
+        // Já exibindo a versão em cache (ex.: sem sinal): mantém na tela.
+        if (active) setStatus((s) => (s === 'ready' ? s : 'error'));
       });
     return () => {
       active = false;
     };
-  }, [id, validId, reloadToken]);
+  }, [id, validId, reloadToken, userId, cacheKey]);
 
   const handleSave = async (report: MaintenanceReport, parts: ReportParts) => {
     try {
       await updateReport(id, report, parts);
-      setData(await getReportWithParts(id));
+      const fresh = await getReportWithParts(id);
+      setData(fresh);
+      if (fresh && userId) writeCache(cacheKey, fresh);
       setEditing(false);
       toast.success('Alterações salvas.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -80,6 +91,11 @@ export default function RelatorioPage() {
     setDeleting(true);
     try {
       await deleteReport(id);
+      if (userId) {
+        removeCache(cacheKey);
+        const list = readCache<ReportSummary[]>(cacheKeys.list(userId));
+        if (list) writeCache(cacheKeys.list(userId), list.filter((r) => r.id !== id));
+      }
       toast.success('Relatório excluído.');
       router.replace('/dashboard');
     } catch (err) {

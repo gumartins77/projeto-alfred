@@ -4,7 +4,8 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, ChevronDown, ChevronRight, FileDown, FileText, Plus, Search, X, AlertCircle, Siren, CalendarCheck2, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { getReportsWithParts, listReports } from '@/lib/reports';
+import { getReportWithParts, getReportsWithParts, listReports } from '@/lib/reports';
+import { cacheKeys, readCache, writeCache } from '@/lib/cache';
 import type { ReportSummary, ReportType } from '@/lib/types';
 import { addDays, errorMessage, formatDate, monthKey, monthLabel, normalizeSearch, toIsoDate, todayIso } from '@/lib/utils';
 import { Button, buttonClasses } from '@/components/ui/button';
@@ -53,10 +54,15 @@ function StatCard({ label, value, hint, icon: Icon, accent }: { label: string; v
   );
 }
 
+// Relatórios já pré-carregados nesta sessão (evita repetir a consulta a cada hover).
+const prefetched = new Set<string>();
+
 export default function Dashboard() {
-  const { displayName } = useAuth();
+  const { user, displayName } = useAuth();
+  const userId = user?.id ?? '';
   const toast = useToast();
-  const [reports, setReports] = useState<ReportSummary[] | null>(null);
+  // Mostra na hora a última lista salva no aparelho; a consulta abaixo atualiza em seguida.
+  const [reports, setReports] = useState<ReportSummary[] | null>(() => (userId ? readCache<ReportSummary[]>(cacheKeys.list(userId)) : null));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [period, setPeriod] = useState<Period>('all');
@@ -76,12 +82,28 @@ export default function Dashboard() {
         if (!active) return;
         setReports(data);
         setLoadError(null);
+        if (userId) writeCache(cacheKeys.list(userId), data);
       })
-      .catch((err) => active && setLoadError(errorMessage(err, 'Não foi possível carregar os relatórios.')));
+      .catch((err) => {
+        if (!active) return;
+        // Com dados em cache (ex.: sem sinal), mantém a lista e só avisa.
+        if (userId && readCache(cacheKeys.list(userId))) toast.show('Sem conexão — mostrando os últimos dados salvos.');
+        else setLoadError(errorMessage(err, 'Não foi possível carregar os relatórios.'));
+      });
     return () => {
       active = false;
     };
-  }, [reloadToken]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- toast é estável
+  }, [reloadToken, userId]);
+
+  // Pré-carrega o relatório ao passar o mouse/tocar, para ele abrir sem espera.
+  const prefetchReport = (id: string) => {
+    if (!userId || prefetched.has(id)) return;
+    prefetched.add(id);
+    getReportWithParts(id)
+      .then((d) => d && writeCache(cacheKeys.report(userId, id), d))
+      .catch(() => prefetched.delete(id));
+  };
 
   const retry = () => {
     setLoadError(null);
@@ -338,7 +360,7 @@ export default function Dashboard() {
                   <ul id={panelId} className="divide-y divide-line border-t border-line">
                     {group.items.map((r) => (
                       <li key={r.id}>
-                        <Link href={`/relatorio/${r.id}`} prefetch={false} className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface/70 sm:gap-4 sm:px-5">
+                        <Link href={`/relatorio/${r.id}`} onPointerEnter={() => prefetchReport(r.id!)} onTouchStart={() => prefetchReport(r.id!)} onFocus={() => prefetchReport(r.id!)} className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface/70 sm:gap-4 sm:px-5">
                           <div className="hidden w-16 shrink-0 text-center sm:block">
                             <p className="text-2xl font-bold leading-none tabular-nums text-ink">{r.date?.slice(8, 10)}</p>
                             <p className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{monthLabel(monthKey(r.date) ?? '1-01').slice(0, 3)}</p>
