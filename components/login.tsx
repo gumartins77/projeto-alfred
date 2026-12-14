@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, CheckCircle2, ClipboardCheck, FileDown, WifiOff } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { errorMessage } from '@/lib/utils';
+import { errorMessage, withNetworkRetry } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { InputField } from '@/components/ui/field';
 
@@ -34,6 +34,10 @@ export function Login() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!navigator.onLine) {
+      setError('Você está sem internet. Conecte-se e tente novamente.');
+      return;
+    }
     setLoading(true);
     setError(null);
     setSuccess(null);
@@ -41,7 +45,7 @@ export function Login() {
 
     try {
       if (mode === 'signin') {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const { error } = await withNetworkRetry(() => supabase.auth.signInWithPassword({ email: email.trim(), password }));
         if (error) throw error;
         // O AuthProvider detecta a sessão e as telas reagem sozinhas.
       } else if (mode === 'signup') {
@@ -55,7 +59,7 @@ export function Login() {
         setMode('signin');
         setPassword('');
       } else {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin}/redefinir-senha` });
+        const { error } = await withNetworkRetry(() => supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin}/redefinir-senha` }));
         if (error) throw error;
         // Mensagem neutra: não revela se o e-mail existe ou não.
         setSuccess('Se houver uma conta com este e-mail, você receberá um link para redefinir a senha.');
