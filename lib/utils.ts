@@ -91,13 +91,35 @@ export function errorMessage(error: unknown, fallback = 'Ocorreu um erro inesper
   return fallback;
 }
 
+// Chrome: "Failed to fetch" · Firefox: "NetworkError…" · Safari/iOS: "Load failed" · timeouts do gateway.
+const NETWORK_ERROR_RE = /failed to fetch|networkerror|network request failed|load failed|timed? ?out|fetch failed|50[234]/i;
+
+export function isNetworkError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as { name?: string; message?: string; status?: number };
+  return e.name === 'AuthRetryableFetchError' || e.name === 'TypeError' || NETWORK_ERROR_RE.test(e.message ?? '') || (e.status ?? 0) >= 502;
+}
+
+/**
+ * Repete uma operação apenas quando a falha é de rede (sinal fraco, servidor acordando).
+ * Use só em operações seguras de repetir, como login — nunca em inserts.
+ */
+export async function withNetworkRetry<T extends { error: unknown }>(op: () => Promise<T>, attempts = 3): Promise<T> {
+  let result = await op();
+  for (let i = 1; i < attempts && result.error && isNetworkError(result.error); i += 1) {
+    await new Promise((r) => setTimeout(r, 800 * i));
+    result = await op();
+  }
+  return result;
+}
+
 const ERROR_TRANSLATIONS: [RegExp, string][] = [
   [/invalid login credentials/i, 'E-mail ou senha incorretos.'],
   [/email not confirmed/i, 'Confirme seu e-mail antes de entrar. Verifique sua caixa de entrada.'],
   [/user already registered/i, 'Já existe uma conta com este e-mail.'],
   [/password should be at least/i, 'A senha deve ter pelo menos 8 caracteres.'],
   [/rate limit|too many requests/i, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'],
-  [/failed to fetch|network/i, 'Sem conexão com o servidor. Verifique sua internet.'],
+  [NETWORK_ERROR_RE, 'Não foi possível falar com o servidor. Verifique sua internet e tente novamente.'],
   [/jwt expired|refresh token/i, 'Sua sessão expirou. Entre novamente.'],
 ];
 
