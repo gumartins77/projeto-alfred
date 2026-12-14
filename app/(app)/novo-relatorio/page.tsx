@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { createReport, emptyLineItem, nextReportNumber } from '@/lib/reports';
+import { cacheKeys, removeCache } from '@/lib/cache';
 import type { MaintenanceReport, ReportParts } from '@/lib/types';
 import { errorMessage, todayIso } from '@/lib/utils';
 import { ReportForm } from '@/components/report/report-form';
@@ -51,6 +52,7 @@ export default function NovoRelatorio() {
   const handleSubmit = async (report: MaintenanceReport, parts: ReportParts) => {
     try {
       const id = await createReport(user.id, displayName, report, parts);
+      removeCache(cacheKeys.list(user.id));
       toast.success('Relatório criado com sucesso.');
       router.replace(`/relatorio/${id}`);
     } catch (err) {

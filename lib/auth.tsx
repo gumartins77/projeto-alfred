@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { userDisplayName } from './utils';
+import { clearCache } from './cache';
 
 interface AuthState {
   user: User | null;
@@ -30,7 +31,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setLoading(false);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'SIGNED_OUT') clearCache();
       setSession(next);
       setLoading(false);
     });
@@ -48,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       displayName: userDisplayName(user),
       loading,
       signOut: async () => {
+        clearCache();
         await supabase.auth.signOut();
       },
     };

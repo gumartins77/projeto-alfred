@@ -13,6 +13,14 @@ const sourceSans = Source_Sans_3({
   variable: '--font-source-sans',
 });
 
+const SUPABASE_ORIGIN = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').origin;
+  } catch {
+    return null;
+  }
+})();
+
 export const metadata: Metadata = {
   title: { default: 'Relatórios · Mundial', template: '%s · Relatórios Mundial' },
   description: 'Crie, consulte e exporte boletins de manutenção de máquinas — inclusive em campo.',
@@ -41,6 +49,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR" className={sourceSans.variable}>
+      <head>
+        {SUPABASE_ORIGIN && <link rel="preconnect" href={SUPABASE_ORIGIN} crossOrigin="anonymous" />}
+      </head>
       <body className="flex min-h-dvh flex-col">
         <a href="#conteudo" className="sr-only z-[200] rounded-lg bg-white px-4 py-2 font-semibold text-brand focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
           Pular para o conteúdo
